@@ -1,0 +1,66 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: genai-dev
+resources:
+  - namespace.yaml
+  - ../../base
+  - redis.yaml
+  - seed-job.yaml
+configMapGenerator:
+  - name: terraform-outputs
+    envs: [outputs.env]
+    options: {disableNameSuffixHash: true}
+  - name: genai-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=dev
+      - LOG_LEVEL=DEBUG
+      - REDIS__HOST=redis
+      - REDIS__SSL=false
+      - EMBEDDINGS__PROVIDER=hashing
+replacements:
+  - source: {kind: ConfigMap, name: terraform-outputs, fieldPath: data.IRSA_ROLE_ARN}
+    targets:
+      - select: {kind: ServiceAccount, name: genai-assistant}
+        fieldPaths: ["metadata.annotations.[eks.amazonaws.com/role-arn]"]
+        options: {create: true}
+  - source: {kind: ConfigMap, name: terraform-outputs, fieldPath: data.RDS_ENDPOINT}
+    targets:
+      - select: {kind: Service, name: postgres}
+        fieldPaths: [spec.externalName]
+  - source: {kind: ConfigMap, name: terraform-outputs, fieldPath: data.APP_SECRET_NAME}
+    targets:
+      - select: {kind: ExternalSecret, name: genai-secrets}
+        fieldPaths: [spec.dataFrom.0.extract.key]
+  - source: {kind: ConfigMap, name: terraform-outputs, fieldPath: data.LLM_SECRET_NAME}
+    targets:
+      - select: {kind: ExternalSecret, name: genai-secrets}
+        fieldPaths: [spec.dataFrom.1.extract.key]
+  - source: {kind: ConfigMap, name: terraform-outputs, fieldPath: data.WAF_ACL_ARN}
+    targets:
+      - select: {kind: Ingress, name: genai-api}
+        fieldPaths: ["metadata.annotations.[alb.ingress.kubernetes.io/wafv2-acl-arn]"]
+patches:
+  - target: {kind: Deployment, name: genai-api}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: {kind: HorizontalPodAutoscaler, name: genai-api}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target: {kind: PodDisruptionBudget, name: genai-api}
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 0
+  - target: {kind: Deployment, name: genai-worker}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1

@@ -1,0 +1,207 @@
+# commit → lint → unit → integration (+offline GenAI eval) → security scan
+#        → build & push image → deploy dev → GenAI evaluation on dev
+#        → deploy staging → [manual approval] → deploy prod
+name: ci-cd
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests migrations
+      - run: ruff format --check app tests migrations
+      - run: mypy app
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -r requirements-dev.txt
+      - run: pytest tests/unit -q --junitxml=reports/unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: unit-report, path: reports/unit.xml}
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    needs: lint
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: {POSTGRES_USER: genai, POSTGRES_PASSWORD: ci-password, POSTGRES_DB: genai_kb}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U genai" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ENVIRONMENT: test
+      POSTGRES__PASSWORD: ci-password
+      SEED_DEFAULT_PASSWORD: demo-Passw0rd!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -r requirements-dev.txt
+      - name: Migrate (and verify downgrade works)
+        run: alembic upgrade head && alembic downgrade base && alembic upgrade head
+      - run: python -m app.scripts.seed
+      - run: pytest tests/integration tests/e2e -m integration -q --junitxml=reports/integration.xml
+      - name: GenAI evaluation (offline model, regression gate)
+        run: python -m app.evaluation.run --gate --out reports/eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: integration-and-eval-reports, path: reports/}
+
+  security-scan:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ env.PYTHON_VERSION }}"}
+      - name: Dependency vulnerabilities (pip-audit)
+        run: pip install pip-audit && pip-audit -r requirements.txt
+      - name: Secrets in git history (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+      - name: Filesystem + IaC misconfiguration scan (trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Validate Kubernetes manifests
+        run: |
+          curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz | tar xz
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          for env in dev staging prod; do ./kustomize build infra/kubernetes/overlays/$env > /tmp/$env.yaml; done
+          ./kubeconform -summary -strict -ignore-missing-schemas -kubernetes-version 1.30.0 /tmp/dev.yaml /tmp/staging.yaml /tmp/prod.yaml
+      - uses: hashicorp/setup-terraform@v3
+      - name: Validate Terraform
+        run: |
+          terraform fmt -check -recursive infra/terraform
+          for env in dev staging prod; do
+            terraform -chdir=infra/terraform/envs/$env init -backend=false -input=false
+            terraform -chdir=infra/terraform/envs/$env validate
+          done
+      - uses: terraform-linters/setup-tflint@v4
+      - run: |
+          cd infra/terraform && tflint --init
+          for d in modules/* envs/*; do tflint --chdir=$d --config=$PWD/.tflint.hcl; done
+
+  build-push:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [unit-tests, integration-tests, security-scan]
+    runs-on: ubuntu-latest
+    environment: dev   # holds the dev AWS role used for ECR
+    permissions:
+      contents: read
+      id-token: write   # OIDC → AWS, no stored keys
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: meta
+        run: echo "image=${{ steps.ecr.outputs.registry }}/genai-assistant:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          build-args: APP_VERSION=${{ github.sha }}
+          tags: ${{ steps.meta.outputs.image }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan image before pushing (trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: SBOM
+        uses: anchore/sbom-action@v0
+        with: {image: "${{ steps.meta.outputs.image }}", format: spdx-json, output-file: sbom.spdx.json}
+      - run: docker push ${{ steps.meta.outputs.image }}
+      - uses: actions/upload-artifact@v4
+        with: {name: sbom, path: sbom.spdx.json}
+
+  deploy-dev:
+    needs: build-push
+    uses: ./.github/workflows/deploy.yml
+    with: {environment: dev, image: "${{ needs.build-push.outputs.image }}", seed_demo_data: true}
+    permissions: {contents: read, id-token: write}
+
+  genai-eval-dev:
+    needs: [build-push, deploy-dev]
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}"}
+      - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "${{ vars.AWS_REGION }}"
+      - name: Run the evaluation suite inside the cluster against the deployed build
+        env:
+          IMAGE: ${{ needs.build-push.outputs.image }}
+        run: |
+          JOB="genai-eval-${GITHUB_SHA::8}"
+          sed -e "s|NAME|$JOB|" -e "s|IMAGE|$IMAGE|" infra/kubernetes/jobs/genai-eval-job.yaml \
+            | kubectl -n genai-dev apply -f -
+          if ! kubectl -n genai-dev wait --for=condition=complete "job/$JOB" --timeout=15m; then
+            kubectl -n genai-dev logs "job/$JOB" --tail=200
+            exit 1
+          fi
+          kubectl -n genai-dev logs "job/$JOB" --tail=200
+
+  deploy-staging:
+    needs: [build-push, genai-eval-dev]
+    uses: ./.github/workflows/deploy.yml
+    with: {environment: staging, image: "${{ needs.build-push.outputs.image }}", seed_demo_data: false}
+    permissions: {contents: read, id-token: write}
+
+  deploy-prod:
+    # The "production" GitHub Environment has required reviewers and a wait
+    # timer: this job pauses until an approver releases it (see docs/ci-cd.md).
+    needs: [build-push, deploy-staging]
+    uses: ./.github/workflows/deploy.yml
+    with: {environment: production, image: "${{ needs.build-push.outputs.image }}", seed_demo_data: false}
+    permissions: {contents: read, id-token: write}

@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLC Enterprise Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EEF1F4; --surface:#FFFFFF; --ink:#1B2430; --muted:#5B6675; --line:#D5DBE2;
+  --cobalt:#2446A8; --cobalt-ink:#FFFFFF; --hl:#FFE27A; --hl-ink:#3D3200;
+  --ok:#1F7A4D; --warn:#9A5B00; --bad:#B42318;
+  --r-lg:14px; --r-sm:8px;
+  --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:15px/1.55 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--cobalt);border-color:var(--cobalt);color:var(--cobalt-ink);font-weight:500}
+.btn.small{padding:4px 9px;font-size:13px}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+
+/* ---------- sign in */
+#login{min-height:100%;display:grid;place-items:center;padding:24px}
+.login-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:32px}
+.login-card h1{font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+.login-card p{margin:0 0 22px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 11px;background:var(--surface)}
+.who{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.who .btn{font-size:13px}
+.error{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
+
+/* ---------- app shell */
+#app{display:grid;grid-template-columns:260px minmax(0,1fr) 380px;height:100%}
+aside,main,#evidence{min-height:0}
+aside{border-right:1px solid var(--line);padding:20px 18px;overflow:auto;display:flex;flex-direction:column;gap:22px}
+.me strong{display:block;font-weight:600}
+.me .muted{font-size:13px}
+.side-h{font-size:13px;font-weight:600;margin:0 0 8px;color:var(--muted)}
+.sessions button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:var(--r-sm);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sessions button[aria-current="true"]{background:var(--surface);box-shadow:inset 3px 0 0 var(--cobalt)}
+.upload form{display:grid;gap:6px}
+.upload label{margin:4px 0 0}
+
+main{display:flex;flex-direction:column}
+.thread{flex:1;overflow:auto;padding:28px clamp(16px,4vw,48px)}
+.empty{max-width:62ch;margin:8vh auto 0}
+.empty h2{font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:0 0 10px}
+.suggest{display:grid;gap:8px;margin-top:22px}
+.suggest button{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:10px 12px;cursor:pointer}
+.suggest button:hover{border-color:var(--cobalt)}
+
+.turn{max-width:72ch;margin:0 auto 26px}
+.q{font-weight:500;font-size:16px;margin-bottom:10px}
+.a{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px;cursor:pointer}
+.a[aria-selected="true"]{border-color:var(--cobalt)}
+.a p{margin:0 0 8px}.a p:last-child{margin:0}
+.a code{font-family:var(--mono);font-size:13px;background:var(--paper);padding:1px 5px;border-radius:5px}
+.cite{display:inline-block;background:var(--hl);color:var(--hl-ink);font-weight:600;font-size:12px;line-height:18px;min-width:20px;text-align:center;border-radius:5px;margin:0 1px;cursor:pointer;border:0;padding:0 4px;vertical-align:1px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:500}
+.conf-high{color:var(--ok)!important}.conf-medium{color:var(--warn)!important}.conf-low,.conf-none{color:var(--bad)!important}
+.notice{font-size:13px;margin-top:10px;padding:8px 10px;border-radius:var(--r-sm);background:#FFF4E5;color:var(--warn)}
+.thinking{color:var(--muted);font-size:14px}
+
+.composer{border-top:1px solid var(--line);padding:14px clamp(16px,4vw,48px);background:var(--paper)}
+.composer form{max-width:72ch;margin:0 auto;display:flex;gap:8px}
+.composer textarea{resize:none;height:46px}
+
+/* ---------- evidence panel: the memorable part */
+#evidence{border-left:1px solid var(--line);background:var(--surface);overflow:auto;padding:20px}
+#evidence h3{font-size:15px;font-weight:600;margin:0 0 10px}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:22px;font-size:13px}
+.route span{padding:3px 8px;border-radius:999px;background:var(--paper)}
+.route i{color:var(--muted);font-style:normal}
+.src{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px;scroll-margin-top:12px}
+.src.flash{border-color:var(--hl-ink);box-shadow:0 0 0 3px var(--hl)}
+.src .t{font-weight:500}
+.src .s{font-size:13px;color:var(--muted)}
+.src blockquote{margin:8px 0 0;font-size:13.5px;border-left:3px solid var(--hl);padding-left:10px}
+.facts{font-size:13.5px;background:var(--paper);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:12px;white-space:pre-wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin-bottom:18px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.action{border:1px dashed var(--warn);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:12px;font-size:14px}
+.action .row{display:flex;gap:6px;margin-top:8px}
+
+@media (max-width:1100px){#app{grid-template-columns:220px minmax(0,1fr)}#evidence{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:720px){#app{grid-template-columns:1fr;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}.thread{min-height:60vh}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<section id="login" aria-labelledby="login-title">
+  <div class="login-card">
+    <h1 id="login-title">TLC Enterprise Assistant</h1>
+    <p class="muted">Answers from runbooks, incidents, policies and API docs — with the sources to prove it.</p>
+    <form id="login-form">
+      <label for="u">Username</label>
+      <input id="u" autocomplete="username" required>
+      <label for="p">Password</label>
+      <input id="p" type="password" autocomplete="current-password" required>
+      <div class="error" id="login-error" role="alert"></div>
+      <button class="btn primary" type="submit" style="width:100%;margin-top:6px">Sign in</button>
+    </form>
+    <div class="who" aria-label="Demo accounts">
+      <button class="btn" data-user="alice" type="button">Alice · SRE</button>
+      <button class="btn" data-user="bob" type="button">Bob · Support</button>
+      <button class="btn" data-user="carol" type="button">Carol · HR</button>
+      <button class="btn" data-user="dave" type="button">Dave · Security</button>
+      <button class="btn" data-user="admin" type="button">Admin</button>
+    </div>
+    <p class="muted" style="font-size:13px;margin:12px 0 0">Demo accounts use the seed password (default <code>demo-Passw0rd!</code>).</p>
+  </div>
+</section>
+
+<div id="app" class="hidden">
+  <aside>
+    <div class="me" id="me"></div>
+    <div>
+      <button class="btn primary small" id="new-session" type="button">New conversation</button>
+      <button class="btn small" id="logout" type="button">Sign out</button>
+    </div>
+    <nav class="sessions" aria-label="Conversations">
+      <p class="side-h">Conversations</p>
+      <div id="session-list"></div>
+    </nav>
+    <section class="hidden" id="approvals" aria-labelledby="appr-h">
+      <p class="side-h" id="appr-h">Waiting for your approval</p>
+      <div id="approval-list"></div>
+    </section>
+    <section class="upload hidden" id="upload" aria-labelledby="upload-h">
+      <p class="side-h" id="upload-h">Add a document</p>
+      <form id="upload-form">
+        <input type="file" id="file" accept=".pdf,.md,.txt,.docx" required>
+        <label for="dept">Department</label>
+        <select id="dept"></select>
+        <label for="level">Who can read it</label>
+        <select id="level">
+          <option value="0">Everyone (public)</option>
+          <option value="1" selected>Employees (internal)</option>
+          <option value="2">Confidential</option>
+          <option value="3">Restricted</option>
+        </select>
+        <label for="dtype">Type</label>
+        <select id="dtype">
+          <option value="runbook">Runbook</option><option value="kb_article">KB article</option>
+          <option value="technical_doc">Technical doc</option><option value="incident_report">Incident report</option>
+          <option value="policy">Policy</option><option value="api_doc">API doc</option>
+          <option value="product_doc">Product doc</option><option value="support_ticket">Support ticket</option>
+        </select>
+        <button class="btn small" type="submit" style="margin-top:6px">Upload</button>
+        <div class="muted" id="upload-status" style="font-size:13px" role="status"></div>
+      </form>
+    </section>
+  </aside>
+
+  <main>
+    <div class="thread" id="thread" aria-live="polite"></div>
+    <div class="composer">
+      <form id="ask-form">
+        <label for="q" class="hidden">Ask a question</label>
+        <textarea id="q" placeholder="Ask about a service, an error, an incident or a policy" required></textarea>
+        <button class="btn primary" type="submit">Ask</button>
+      </form>
+    </div>
+  </main>
+
+  <section id="evidence" aria-labelledby="ev-h">
+    <h3 id="ev-h">Evidence</h3>
+    <div id="ev-body"><p class="muted">Select an answer to see the sources it used and the path the agents took.</p></div>
+  </section>
+</div>
+
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const state = { token: null, me: null, sessionId: null, answers: {} };
+const SUGGESTIONS = [
+  "payments-api is returning 502 errors, what should I do?",
+  "What was the root cause of INC-2291?",
+  "How many open tickets does each team have?",
+  "Is the notification-service up?",
+  "What is the salary band for a Senior Software Engineer?",
+];
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (state.token) headers.Authorization = "Bearer " + state.token;
+  if (opts.json) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
+  const res = await fetch(path, { ...opts, headers });
+  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.error?.message || `Request failed (${res.status})`);
+  return body;
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null) n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return n;
+}
+
+/* Answer text → DOM. Built with text nodes only (never innerHTML) so model
+   output can't inject markup. Backticks → code, [n] → citation chips. */
+function renderAnswer(text, msgId) {
+  const frag = document.createDocumentFragment();
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const p = el("p");
+    for (const part of line.split(/(`[^`]+`|\[\d+\])/g)) {
+      if (!part) continue;
+      if (/^`[^`]+`$/.test(part)) p.append(el("code", {}, part.slice(1, -1)));
+      else if (/^\[\d+\]$/.test(part)) {
+        const n = part.slice(1, -1);
+        p.append(el("button", { class: "cite", type: "button", "aria-label": `Source ${n}`,
+          onclick: (e) => { e.stopPropagation(); showEvidence(msgId, n); } }, n));
+      } else p.append(part);
+    }
+    frag.append(p);
+  }
+  return frag;
+}
+
+function fmtCost(c) { return c === null || c === undefined ? "price not set" : "$" + c.toFixed(4); }
+
+function addTurn(question, r) {
+  const id = r.message_id || crypto.randomUUID();
+  state.answers[id] = r;
+  const conf = r.confidence?.label || "none";
+  const notices = [];
+  if (r.pending_actions?.length) notices.push("An action is waiting for approval — see Evidence.");
+  if (r.needs_human_review) notices.push("Parts of this answer could not be verified against the sources.");
+  const turn = el("div", { class: "turn" },
+    el("div", { class: "q" }, question),
+    el("div", { class: "a", tabindex: "0", role: "button", "data-id": id, "aria-selected": "false",
+      onclick: () => showEvidence(id), onkeydown: (e) => { if (e.key === "Enter") showEvidence(id); } },
+      renderAnswer(r.answer, id),
+      el("div", { class: "meta" },
+        el("span", {}, "Path ", el("b", {}, r.intent)),
+        el("span", {}, "Confidence ", el("b", { class: "conf-" + conf }, conf)),
+        el("span", {}, "Model ", el("b", {}, r.model ? r.model.provider + " · " + r.model.name : "—")),
+        el("span", {}, el("b", {}, Math.round(r.latency_ms) + " ms")),
+        el("span", {}, el("b", {}, r.usage.total_tokens), " tokens, ", fmtCost(r.usage.cost_usd)),
+        r.cached ? el("span", {}, el("b", {}, "from cache")) : null),
+      notices.map((t) => el("div", { class: "notice" }, t))));
+  $("#thread").append(turn);
+  turn.scrollIntoView({ block: "end", behavior: "smooth" });
+  showEvidence(id);
+}
+
+function showEvidence(id, flash) {
+  const r = state.answers[id]; if (!r) return;
+  document.querySelectorAll(".a").forEach((a) => a.setAttribute("aria-selected", a.dataset.id === id ? "true" : "false"));
+  const body = $("#ev-body"); body.replaceChildren();
+  const nodes = (r.steps || []).map((s) => s.node.replace("response_agent.", "").replace("_agent", ""));
+  if (nodes.length) {
+    body.append(el("div", { class: "route", "aria-label": "Agent path" },
+      nodes.flatMap((n, i) => i ? [el("i", {}, "›"), el("span", {}, n)] : [el("span", {}, n)])));
+  }
+  for (const a of r.pending_actions || []) {
+    const args = a.arguments || {};
+    const box = el("div", { class: "action" },
+      el("div", {}, el("b", {}, "Waiting for approval: "), `${a.tool} — ${args.priority || ""} “${args.title || ""}” for ${args.team || ""}`));
+    if (state.me?.roles.includes("admin")) {
+      const status = el("span", { class: "muted" });
+      box.append(el("div", { class: "row" },
+        el("button", { class: "btn small primary", type: "button", onclick: () => decide(a.action_id, "approve", status) }, "Approve"),
+        el("button", { class: "btn small", type: "button", onclick: () => decide(a.action_id, "reject", status) }, "Reject"), status));
+    } else box.append(el("div", { class: "muted", style: "font-size:13px;margin-top:4px" }, "An admin must approve this before it runs."));
+    body.append(box);
+  }
+  const facts = r.sql?.query ? [`SQL: ${r.sql.query}`] : [];
+  if (facts.length) body.append(el("div", { class: "facts" }, facts.join("\n")));
+  if (r.citations?.length) {
+    body.append(el("h3", {}, "Sources"));
+    for (const c of r.citations) {
+      body.append(el("div", { class: "src", id: `src-${id}-${c.number}` },
+        el("div", {}, el("span", { class: "cite" }, c.number), " ", el("span", { class: "t" }, c.title)),
+        el("div", { class: "s" }, [c.section, c.page ? `page ${c.page}` : null].filter(Boolean).join(" — ") || c.source),
+        el("blockquote", {}, c.snippet)));
+    }
+  } else body.append(el("p", { class: "muted" }, r.sql ? "Answered from the operations database." : "No documents were cited."));
+  const v = r.validation || {};
+  body.append(el("h3", { style: "margin-top:18px" }, "Checks"));
+  body.append(el("dl", { class: "kv" },
+    el("dt", {}, "Faithfulness"), el("dd", {}, v.skipped ? "not checked" : (v.score ?? "—")),
+    el("dt", {}, "Citation coverage"), el("dd", {}, v.citation_coverage ?? "—"),
+    el("dt", {}, "Retrieved"), el("dd", {}, r.retrieval ? `${r.retrieval.selected} of ${r.retrieval.candidates} passages` : "—"),
+    el("dt", {}, "Search query"), el("dd", {}, r.retrieval?.rewritten_query || "—"),
+    el("dt", {}, "Data handling"), el("dd", {}, r.sensitivity === "sensitive" ? "private model only" : "standard"),
+    el("dt", {}, "Guardrails"), el("dd", {}, (r.guardrails || []).join(", ") || "none triggered")));
+  if (flash) {
+    const t = $(`#src-${id}-${flash}`);
+    if (t) { t.scrollIntoView({ block: "nearest", behavior: "smooth" }); t.classList.add("flash"); setTimeout(() => t.classList.remove("flash"), 1400); }
+  }
+}
+
+async function decide(actionId, verb, statusEl) {
+  try { const out = await api(`/api/v1/actions/${actionId}/${verb}`, { method: "POST" });
+    statusEl.textContent = out.status === "executed" ? `Created ${out.result?.ticket_key || ""}` : out.status;
+    const args = out.arguments || {};
+    state.lastDecision = out.status === "executed"
+      ? `Approved: ${out.result?.ticket_key} “${args.title}” created for ${args.team}.`
+      : `Rejected: “${args.title}”.`;
+  } catch (e) { statusEl.textContent = e.message; }
+  if (state.me?.roles.includes("admin")) setTimeout(loadApprovals, 1500);
+}
+
+async function loadApprovals() {
+  const box = $("#approval-list"); box.replaceChildren();
+  if (state.lastDecision) box.append(el("p", { style: "font-size:13px;color:var(--ok);margin:0 0 8px" }, state.lastDecision));
+  const list = await api("/api/v1/actions?status=pending");
+  if (!list.length) { box.append(el("p", { class: "muted", style: "font-size:13px" }, "Nothing to review.")); return; }
+  for (const a of list) {
+    const args = a.arguments || {}; const status = el("div", { class: "muted", style: "font-size:13px" });
+    box.append(el("div", { class: "action" },
+      el("div", {}, el("b", {}, args.priority + " ticket"), ` for ${args.team}`),
+      el("div", { style: "font-size:13px" }, args.title),
+      el("div", { class: "row" },
+        el("button", { class: "btn small primary", type: "button", onclick: () => decide(a.id, "approve", status) }, "Approve"),
+        el("button", { class: "btn small", type: "button", onclick: () => decide(a.id, "reject", status) }, "Reject")),
+      status));
+  }
+}
+
+function showEmpty() {
+  const t = $("#thread"); t.replaceChildren();
+  t.append(el("div", { class: "empty" },
+    el("h2", {}, `Ask the company's knowledge, ${state.me.username}.`),
+    el("p", { class: "muted" }, "Answers only use documents you're allowed to read, and every claim links to its source."),
+    el("div", { class: "suggest" }, SUGGESTIONS.map((s) =>
+      el("button", { type: "button", onclick: () => { $("#q").value = s; ask(); } }, s)))));
+}
+
+async function loadSessions() {
+  const list = await api("/api/v1/sessions"); const box = $("#session-list"); box.replaceChildren();
+  if (!list.length) box.append(el("p", { class: "muted", style: "font-size:13px" }, "No conversations yet."));
+  for (const s of list) box.append(el("button", { type: "button", "aria-current": String(s.id === state.sessionId),
+    onclick: () => openSession(s.id) }, s.title));
+}
+
+async function openSession(id) {
+  state.sessionId = id; const s = await api(`/api/v1/sessions/${id}`);
+  $("#thread").replaceChildren(); let lastQ = "";
+  for (const m of s.messages) {
+    if (m.role === "user") { lastQ = m.content; continue; }
+    addTurn(lastQ, { answer: m.content, message_id: m.id, citations: m.citations, intent: m.meta.intent,
+      confidence: m.meta.confidence, model: m.meta.model, latency_ms: m.meta.latency_ms || 0,
+      usage: { total_tokens: m.meta.tokens || 0, cost_usd: m.meta.cost_usd }, steps: [], cached: m.meta.cached });
+  }
+  if (!s.messages.length) showEmpty();
+  loadSessions();
+}
+
+async function ask() {
+  const q = $("#q").value.trim(); if (q.length < 2) return;
+  $("#q").value = "";
+  if (!state.sessionId) { state.sessionId = (await api("/api/v1/sessions", { method: "POST", json: {} })).id; $("#thread").replaceChildren(); }
+  const pending = el("div", { class: "turn" }, el("div", { class: "q" }, q), el("div", { class: "thinking" }, "Searching sources and checking the answer…"));
+  $("#thread").append(pending);
+  try {
+    const r = await api(`/api/v1/sessions/${state.sessionId}/messages`, { method: "POST", json: { content: q } });
+    pending.remove(); addTurn(q, r); loadSessions();
+  } catch (e) { pending.lastChild.textContent = e.message; pending.lastChild.className = "notice"; }
+}
+
+async function start() {
+  state.me = await api("/api/v1/auth/me");
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  const m = state.me;
+  $("#me").replaceChildren(el("strong", {}, m.username),
+    el("div", { class: "muted" }, `${m.departments.join(", ")} · clearance ${m.clearance_level} · ${m.roles.join(", ")}`));
+  const canUpload = m.roles.some((r) => r === "editor" || r === "admin");
+  const isAdmin = m.roles.includes("admin");
+  $("#approvals").classList.toggle("hidden", !isAdmin);
+  if (isAdmin) loadApprovals();
+  $("#upload").classList.toggle("hidden", !canUpload);
+  $("#dept").replaceChildren(...["all", ...m.departments].map((d) => el("option", { value: d }, d)));
+  state.sessionId = null; showEmpty(); loadSessions();
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("#login-error").textContent = "";
+  const form = new URLSearchParams({ username: $("#u").value, password: $("#p").value });
+  try {
+    const res = await fetch("/api/v1/auth/token", { method: "POST", body: form });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error?.message || "Sign-in failed");
+    state.token = body.access_token; await start();
+  } catch (err) { $("#login-error").textContent = err.message; }
+});
+document.querySelectorAll("[data-user]").forEach((b) => b.addEventListener("click", () => {
+  $("#u").value = b.dataset.user; $("#p").value = "demo-Passw0rd!"; $("#login-form").requestSubmit();
+}));
+$("#ask-form").addEventListener("submit", (e) => { e.preventDefault(); ask(); });
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
+$("#new-session").addEventListener("click", () => { state.sessionId = null; showEmpty(); loadSessions(); });
+$("#logout").addEventListener("click", async () => { try { await api("/api/v1/auth/logout", { method: "POST" }); } catch {} location.reload(); });
+$("#upload-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); const st = $("#upload-status"); st.textContent = "Uploading…";
+  const fd = new FormData(); fd.append("file", $("#file").files[0]); fd.append("department", $("#dept").value);
+  fd.append("security_level", $("#level").value); fd.append("doc_type", $("#dtype").value);
+  try { const r = await api("/api/v1/documents", { method: "POST", body: fd });
+    st.textContent = "Processing…";
+    for (let i = 0; i < 30; i++) { await new Promise((ok) => setTimeout(ok, 1000));
+      const d = await api(`/api/v1/documents/${r.id}`);
+      if (d.status === "ready") { st.textContent = `Ready: ${d.title} (${d.chunk_count} passages)`; return; }
+      if (d.status === "failed") { st.textContent = `Couldn't process it: ${d.error}`; return; } }
+  } catch (err) { st.textContent = err.message; }
+});
+</script>
+</body>
+</html>

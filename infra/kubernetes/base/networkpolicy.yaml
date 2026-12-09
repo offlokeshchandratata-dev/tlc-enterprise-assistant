@@ -1,0 +1,19 @@
+# Default-deny for the app pods, then allow only what is needed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: genai-app
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [genai-api, genai-worker, genai-migrate]}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{port: 8000, protocol: TCP}]   # ALB (target-type ip) and Prometheus
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]   # DNS
+    - ports: [{port: 5432, protocol: TCP}]    # RDS
+    - ports: [{port: 6379, protocol: TCP}]    # ElastiCache
+    - ports: [{port: 9092, protocol: TCP}, {port: 9094, protocol: TCP}, {port: 9096, protocol: TCP}]   # MSK
+    - ports: [{port: 4318, protocol: TCP}]    # OTel collector
+    - ports: [{port: 443, protocol: TCP}]     # LLM APIs, Secrets Manager, STS

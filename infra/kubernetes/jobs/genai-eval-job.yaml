@@ -1,0 +1,38 @@
+# Post-deploy GenAI quality gate, run by CI inside the target namespace so it
+# exercises the deployed build against the real models and data stores.
+# CI substitutes IMAGE and NAME before applying.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: NAME
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      serviceAccountName: genai-assistant
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: eval
+          image: IMAGE
+          command: ["python", "-m", "app.evaluation.run", "--gate", "--out", "/tmp/reports"]
+          envFrom:
+            - configMapRef: {name: genai-config}
+            - secretRef: {name: genai-secrets}
+          env:
+            - name: SEED_DEFAULT_PASSWORD
+              valueFrom: {secretKeyRef: {name: genai-secrets, key: SEED_DEFAULT_PASSWORD, optional: true}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - {name: tmp, emptyDir: {}}

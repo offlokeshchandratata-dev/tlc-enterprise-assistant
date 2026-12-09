@@ -1,0 +1,16 @@
+[
+  {"file": "payments-api-runbook.md", "department": "engineering", "security_level": 1, "doc_type": "runbook"},
+  {"file": "auth-service-troubleshooting.md", "department": "engineering", "security_level": 1, "doc_type": "runbook"},
+  {"file": "incident-postmortem-inc-2291.md", "department": "engineering", "security_level": 1, "doc_type": "incident_report"},
+  {"file": "kafka-consumer-lag-runbook.md", "department": "engineering", "security_level": 1, "doc_type": "runbook"},
+  {"file": "search-latency-kb.md", "department": "engineering", "security_level": 1, "doc_type": "kb_article"},
+  {"file": "orders-api-v2-reference.md", "department": "all", "security_level": 0, "doc_type": "api_doc"},
+  {"file": "checkout-product-overview.md", "department": "all", "security_level": 0, "doc_type": "product_doc"},
+  {"file": "remote-work-policy.md", "department": "all", "security_level": 1, "doc_type": "policy"},
+  {"file": "vpn-setup-kb.md", "department": "all", "security_level": 0, "doc_type": "kb_article"},
+  {"file": "security-incident-response-policy.md", "department": "security", "security_level": 2, "doc_type": "policy"},
+  {"file": "compensation-bands-2026.md", "department": "hr", "security_level": 3, "doc_type": "policy"},
+  {"file": "vendor-integration-notes.md", "department": "engineering", "security_level": 1, "doc_type": "technical_doc"},
+  {"file": "engineering-onboarding-guide.pdf", "department": "engineering", "security_level": 1, "doc_type": "technical_doc"},
+  {"file": "on-call-handbook.docx", "department": "engineering", "security_level": 1, "doc_type": "technical_doc"}
+]

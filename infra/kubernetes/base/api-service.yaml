@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: genai-api
+  labels:
+    app.kubernetes.io/name: genai-api
+spec:
+  selector:
+    app.kubernetes.io/name: genai-api
+  ports:
+    - {name: http, port: 80, targetPort: http}

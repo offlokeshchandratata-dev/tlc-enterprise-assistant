@@ -1,0 +1,29 @@
+{
+  "retrieval_recall_at_k": {
+    "min": 0.85
+  },
+  "retrieval_mrr": {
+    "min": 0.7
+  },
+  "acl_leakage_count": {
+    "max": 0
+  },
+  "faithfulness": {
+    "min": 0.85
+  },
+  "hallucination_rate": {
+    "max": 0.1
+  },
+  "intent_accuracy": {
+    "min": 0.85
+  },
+  "agent_success_rate": {
+    "min": 0.8
+  },
+  "tool_call_success_rate": {
+    "min": 0.95
+  },
+  "latency_p95_ms": {
+    "max": 3000
+  }
+}

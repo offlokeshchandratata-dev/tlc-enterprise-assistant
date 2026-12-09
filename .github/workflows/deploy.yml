@@ -1,0 +1,63 @@
+# Reusable deployment: migrate → roll out → verify. Same steps for every env.
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment: {type: string, required: true}   # dev | staging | production
+      image: {type: string, required: true}
+      seed_demo_data: {type: boolean, default: false}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency: deploy-${{ inputs.environment }}   # never two deploys at once
+    env:
+      OVERLAY: ${{ inputs.environment == 'production' && 'prod' || inputs.environment }}
+      NS: genai-${{ inputs.environment == 'production' && 'prod' || inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}"}
+      - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "${{ vars.AWS_REGION }}"
+      - name: Install kustomize
+        run: curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz | tar xz -C /usr/local/bin
+      - name: Render environment values from Terraform outputs
+        # Environment variables are set once from `terraform output` after apply.
+        run: |
+          cat > infra/kubernetes/overlays/$OVERLAY/outputs.env <<VALUES
+          IRSA_ROLE_ARN=${{ vars.IRSA_ROLE_ARN }}
+          RDS_ENDPOINT=${{ vars.RDS_ENDPOINT }}
+          APP_SECRET_NAME=${{ vars.APP_SECRET_NAME }}
+          LLM_SECRET_NAME=${{ vars.LLM_SECRET_NAME }}
+          WAF_ACL_ARN=${{ vars.WAF_ACL_ARN }}
+          VALUES
+          cd infra/kubernetes/overlays/$OVERLAY && kustomize edit set image genai-assistant=${{ inputs.image }}
+      - name: Database migrations (expand/contract, before the rollout)
+        run: |
+          kustomize build infra/kubernetes/overlays/$OVERLAY > /tmp/manifests.yaml
+          # Jobs are immutable: remove the previous run before re-applying.
+          kubectl -n "$NS" delete job genai-migrate genai-seed --ignore-not-found
+          kubectl apply -f /tmp/manifests.yaml
+          kubectl -n "$NS" wait --for=condition=complete job/genai-migrate --timeout=10m
+      - name: Wait for rollout
+        run: |
+          kubectl -n "$NS" rollout status deployment/genai-api --timeout=10m
+          kubectl -n "$NS" rollout status deployment/genai-worker --timeout=10m
+      - name: Wait for demo data (dev overlay includes the seed job)
+        if: inputs.seed_demo_data
+        run: kubectl -n "$NS" wait --for=condition=complete job/genai-seed --timeout=10m
+      - name: Smoke test (readiness through the cluster)
+        run: |
+          kubectl -n "$NS" run smoke-${GITHUB_RUN_ID} --rm -i --restart=Never --image=curlimages/curl:8.10.1 \
+            -- curl -fsS http://genai-api/ready
+      - name: Roll back on failure
+        if: failure()
+        run: |
+          kubectl -n "$NS" rollout undo deployment/genai-api
+          kubectl -n "$NS" rollout undo deployment/genai-worker

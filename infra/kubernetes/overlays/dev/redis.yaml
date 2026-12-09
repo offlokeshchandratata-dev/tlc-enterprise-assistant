@@ -1,0 +1,49 @@
+# Dev only: in-cluster Redis instead of ElastiCache (cheaper, disposable).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+spec:
+  serviceName: redis
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: redis}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: redis}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          args: ["--requirepass", "$(REDIS__PASSWORD)", "--appendonly", "yes"]
+          env:
+            - name: REDIS__PASSWORD
+              valueFrom: {secretKeyRef: {name: genai-secrets, key: REDIS__PASSWORD}}
+          ports: [{containerPort: 6379, name: redis}]
+          readinessProbe:
+            exec: {command: ["sh", "-c", "redis-cli -a \"$REDIS__PASSWORD\" --no-auth-warning ping | grep PONG"]}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: {app.kubernetes.io/name: redis}
+  ports: [{port: 6379, targetPort: redis}]

@@ -1,0 +1,31 @@
+# Dev only: demo users, operational data and the sample corpus. Idempotent.
+# Runs the migration first so it can be applied alongside genai-migrate.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: genai-seed
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: genai-assistant
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: seed
+          image: genai-assistant
+          command: ["sh", "-c", "alembic upgrade head && python -m app.scripts.seed"]
+          envFrom:
+            - configMapRef: {name: genai-config}
+            - secretRef: {name: genai-secrets}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - {name: tmp, emptyDir: {}}

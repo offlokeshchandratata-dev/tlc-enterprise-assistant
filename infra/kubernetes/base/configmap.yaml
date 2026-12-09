@@ -1,0 +1,23 @@
+# Non-secret configuration. Secrets come from external-secret.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: genai-config
+data:
+  LOG_JSON: "true"
+  LOG_LEVEL: "INFO"
+  POSTGRES__HOST: "postgres"           # ExternalName → RDS (postgres-external.yaml)
+  POSTGRES__PORT: "5432"
+  POSTGRES__DATABASE: "genai_kb"
+  POSTGRES__USER: "genai_app"
+  POSTGRES__POOL_SIZE: "10"
+  POSTGRES__MAX_OVERFLOW: "10"         # (pool_size+overflow) x pods must stay < RDS max_connections
+  REDIS__PORT: "6379"
+  REDIS__SSL: "true"                   # ElastiCache in-transit encryption
+  KAFKA__ENABLED: "true"
+  KAFKA__CONSUMER_GROUP: "ingestion-workers"
+  EMBEDDINGS__PROVIDER: "openai"
+  LLM__TIMEOUT_S: "30"
+  LLM__MAX_RETRIES: "2"
+  SECURITY__RATE_LIMIT_PER_MINUTE: "30"
+  TELEMETRY__OTLP_ENDPOINT: "http://otel-collector.observability:4318"

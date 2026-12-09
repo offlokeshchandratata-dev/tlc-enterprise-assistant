@@ -1,0 +1,14 @@
+variable "name" { type = string }
+variable "vpc_id" { type = string }
+variable "database_subnets" { type = list(string) }
+variable "database_subnet_group" { type = string }
+variable "app_security_group_id" { type = string }
+variable "kms_key_arn" { type = string }
+variable "db_instance_class" { type = string }
+variable "db_storage_gb" { type = number }
+variable "db_multi_az" { type = bool }
+variable "db_backup_days" { type = number }
+variable "redis_node_type" { type = string }
+variable "redis_replicas" { type = number }
+variable "deletion_protection" { type = bool }
+variable "tags" { type = map(string) }

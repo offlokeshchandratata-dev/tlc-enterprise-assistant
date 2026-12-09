@@ -1,0 +1,18 @@
+# KEDA scales workers on consumer-group lag (the real backlog), not CPU.
+# Never more workers than partitions: extra consumers would sit idle.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: genai-worker
+spec:
+  scaleTargetRef: {name: genai-worker}
+  minReplicaCount: 1
+  maxReplicaCount: 6          # = partitions of document.uploaded
+  cooldownPeriod: 300
+  triggers:
+    - type: kafka
+      metadata:
+        topic: document.uploaded
+        consumerGroup: ingestion-workers
+        lagThreshold: "20"
+        bootstrapServersFromEnv: KAFKA__BOOTSTRAP_SERVERS

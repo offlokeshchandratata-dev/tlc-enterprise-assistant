@@ -1,0 +1,9 @@
+# Stable in-cluster DNS name for the managed database. The overlay patches
+# externalName with the RDS endpoint from Terraform outputs.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  type: ExternalName
+  externalName: genai-db.internal

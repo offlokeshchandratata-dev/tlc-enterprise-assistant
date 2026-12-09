@@ -1,0 +1,10 @@
+variable "name" { type = string }
+variable "vpc_id" { type = string }
+variable "subnets" { type = list(string) }
+variable "app_security_group_id" { type = string }
+variable "kms_key_arn" { type = string }
+variable "kafka_version" { type = string }
+variable "broker_count" { type = number }
+variable "broker_instance_type" { type = string }
+variable "broker_storage_gb" { type = number }
+variable "tags" { type = map(string) }
